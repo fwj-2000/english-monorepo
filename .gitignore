@@ -4,3 +4,11 @@ node_modules
 .claude/
 .github/
 .agents/
+
+# Logs
+*.log
+*.log.*
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
