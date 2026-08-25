@@ -5,6 +5,7 @@ node_modules
 .github/
 .agents/
 .codex-tmp
+.workbuddy/
 
 # Logs
 *.log
@@ -13,3 +14,7 @@ npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# 环境变量 / 密钥（含真实凭据，切勿提交）
+# .env 同时覆盖仓库根目录 .env 与 server/.env
+.env
