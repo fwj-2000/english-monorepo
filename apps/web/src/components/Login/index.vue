@@ -1,63 +1,88 @@
 <template>
-  <div v-if="isShowLogin" class="fixed inset-0 bg-black/40 z-overlay"></div>
-  <Transition name="fade">
-    <div v-if="isShowLogin" class="fixed inset-0 flex items-center justify-center z-50">
-      <div class="w-[440px] bg-white rounded-2xl shadow-lg overflow-hidden">
-        <!-- 登录/注册切换 -->
-        <div class="flex border-b border-border">
-          <button
-            @click="loginType = 'login'"
-            :class="loginType === 'login' ? 'flex-1 py-4 text-center text-sm font-semibold text-primary-600 border-b-2 border-primary-600 bg-primary-50/50' : 'flex-1 py-4 text-center text-sm text-text-secondary hover:text-text-primary hover:bg-gray-50 transition-colors duration-200'"
-          >
-            登录
-          </button>
-          <button
-            @click="loginType = 'register'"
-            :class="loginType === 'register' ? 'flex-1 py-4 text-center text-sm font-semibold text-primary-600 border-b-2 border-primary-600 bg-primary-50/50' : 'flex-1 py-4 text-center text-sm text-text-secondary hover:text-text-primary hover:bg-gray-50 transition-colors duration-200'"
-          >
-            注册
-          </button>
-        </div>
-
-        <!-- 表单区域 -->
-        <div class="flex flex-col justify-center px-10 py-10">
-          <LoginForm v-if="loginType === 'login'" />
-          <RegisterForm v-if="loginType === 'register'" />
-        </div>
-      </div>
+  <UiModal v-model="isShowLogin" title="登录 / 注册" description="开始你的英语学习之旅">
+    <div class="auth-tabs" role="tablist" aria-label="登录方式">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="loginType === 'login'"
+        :class="['auth-tab', { 'auth-tab-active': loginType === 'login' }]"
+        @click="loginType = 'login'"
+      >
+        登录
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="loginType === 'register'"
+        :class="['auth-tab', { 'auth-tab-active': loginType === 'register' }]"
+        @click="loginType = 'register'"
+      >
+        注册
+      </button>
     </div>
-  </Transition>
+
+    <UiAlert
+      v-if="providerNotice"
+      tone="info"
+      title="第三方登录暂未接入"
+      description="该入口目前仅作为占位，后续接入后可直接使用。"
+      closable
+      class="auth-provider-notice"
+      @close="providerNotice = false"
+    />
+
+    <LoginForm v-if="loginType === 'login'" />
+    <RegisterForm v-else />
+
+    <AuthProviderRow @select="providerNotice = true" />
+  </UiModal>
 </template>
 
 <script setup lang="ts">
-  // import ModelViewer from './ModelViewer.vue'
-  import LoginForm from './LoginForm.vue'
-  import RegisterForm from './RegisterForm.vue'
-  import { ref, inject } from 'vue'
+  import { inject, ref, shallowRef } from 'vue'
   import { IS_SHOW_LOGIN } from './type'
   import type { LoginType } from './type'
+  import AuthProviderRow from './AuthProviderRow.vue'
+  import LoginForm from './LoginForm.vue'
+  import RegisterForm from './RegisterForm.vue'
+  import UiAlert from '@/components/ui/UiAlert.vue'
+  import UiModal from '@/components/ui/UiModal.vue'
+
   const isShowLogin = inject(IS_SHOW_LOGIN, ref(false))
   const loginType = ref<LoginType>('login')
-  //1. pinia
-  //2. event bus
-  //3. provide/inject
-  const changeType = (url: LoginType) => {
-    loginType.value = url
-  }
-  window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      isShowLogin.value = false
-    }
-  })
+  const providerNotice = shallowRef(false)
 </script>
 
 <style scoped>
-  .fade-enter-active,
-  .fade-leave-active {
-    transition: opacity 0.3s ease;
+  .auth-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 24px;
+    border: 1px solid var(--rw-border);
+    border-radius: var(--rw-radius-md);
+    overflow: hidden;
   }
-  .fade-enter-from,
-  .fade-leave-to {
-    opacity: 0;
+
+  .auth-tab {
+    min-height: 42px;
+    border: 0;
+    background: var(--rw-card);
+    color: var(--rw-muted);
+    font-family: var(--font-read-sans);
+    font-size: 14px;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .auth-tab-active {
+    background: var(--rw-green-light);
+    color: var(--rw-green);
+    font-weight: 600;
+  }
+
+  .auth-provider-notice {
+    margin-bottom: 16px;
   }
 </style>

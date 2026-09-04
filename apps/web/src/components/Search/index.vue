@@ -1,10 +1,10 @@
 <template>
-  <div v-if="isShow" class="fixed inset-0 w-full h-full z-40 bg-black opacity-30 blur-sm" />
+  <div v-if="isShow" class="rw-search-mask fixed inset-0 w-full h-full z-40 blur-sm" />
   <Transition name="fade">
-    <div v-if="isShow" class="fixed inset-0 shadow-lg z-50 p-30 pt-20">
+    <div v-if="isShow" class="fixed inset-0 z-50 p-30 pt-20">
       <div
-        :class="wordList.length > 0 ? 'rounded-tr-[10px] rounded-tl-[10px]' : 'rounded-[10px]'"
-        class="flex items-center gap-2 shadow-lg w-1/2 mx-auto p-3 bg-white"
+        :class="wordList.length > 0 ? 'rw-search-box-flat-bottom' : 'rw-search-box-full'"
+        class="rw-search-box flex items-center gap-2 w-1/2 mx-auto p-3"
       >
         <el-icon size="20">
           <Search />
@@ -14,23 +14,20 @@
           placeholder="搜索"
           type="text"
           v-model="search"
-          class="w-full h-full text-sm border-none rounded-lg p-2 focus:outline-none"
+          class="rw-search-input w-full h-full text-sm border-none rounded-lg p-2 focus:outline-none"
         />
       </div>
-      <div
-        v-if="wordList.length > 0"
-        class="w-1/2 mx-auto max-h-125 border-t border-gray-200 overflow-y-auto"
-      >
+      <div v-if="wordList.length > 0" class="rw-search-results w-1/2 mx-auto max-h-125 overflow-y-auto">
         <div
           @click="copyWord(item.word)"
           v-for="item in wordList"
           :key="item.id"
-          class="bg-white hover:bg-blue-50 text-gray-800 p-4 cursor-pointer shadow-sm hover:shadow-md"
+          class="rw-search-item p-4 cursor-pointer"
         >
-          <div class="text-sm font-semibold text-blue-600 mb-1">{{ item.word }}</div>
+          <div class="rw-search-item-word text-sm font-semibold mb-1">{{ item.word }}</div>
           <div
             v-html="item.translation"
-            class="text-sm text-gray-700 mb-1 overflow-hidden line-clamp-2"
+            class="rw-search-item-translation text-sm mb-1 overflow-hidden line-clamp-2"
           />
         </div>
       </div>
@@ -102,6 +99,68 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
 </script>
 
 <style scoped>
+.rw-search-mask {
+  background: #000;
+  opacity: 0.3;
+}
+
+:root[data-theme='dark'] .rw-search-mask {
+  opacity: 0.5;
+}
+
+.rw-search-box-full {
+  border: 1px solid var(--rw-border);
+  border-radius: 10px;
+  background: var(--rw-card);
+  box-shadow: var(--rw-shadow-md);
+  color: var(--rw-muted);
+}
+
+.rw-search-box-flat-bottom {
+  border: 1px solid var(--rw-border);
+  border-radius: 10px 10px 0 0;
+  background: var(--rw-card);
+  box-shadow: var(--rw-shadow-md);
+  color: var(--rw-muted);
+}
+
+.rw-search-input {
+  background: transparent;
+  color: var(--rw-ink);
+  font-family: var(--font-read-sans);
+}
+
+.rw-search-input::placeholder {
+  color: var(--rw-muted);
+}
+
+.rw-search-results {
+  border: 1px solid var(--rw-border);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  background: var(--rw-card);
+  box-shadow: var(--rw-shadow-md);
+}
+
+.rw-search-item {
+  border-top: 1px solid var(--rw-border);
+  background: transparent;
+  color: var(--rw-ink);
+  transition: background-color 0.15s ease;
+}
+
+.rw-search-item:hover {
+  background: var(--rw-green-light);
+}
+
+.rw-search-item-word {
+  color: var(--rw-green);
+}
+
+.rw-search-item-translation {
+  color: var(--rw-muted);
+}
+
 .fade-enter-active,
 .fade-leave-active {
   transition: all 0.3s ease;

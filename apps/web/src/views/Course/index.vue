@@ -1,101 +1,140 @@
 <template>
-  <div class="min-h-[60vh] bg-surface">
-    <div class="page-container pt-12 pb-24">
-      <header class="mb-12 text-center">
-        <p class="text-sm font-medium text-primary-600 tracking-wide mb-2">Vocabulary Courses</p>
-        <h1 class="text-3xl font-bold text-text-primary tracking-tight sm:text-4xl">精选课程</h1>
-        <p class="mt-3 text-text-secondary text-sm max-w-md mx-auto">
-          一次购买，长期有效 · 覆盖高考、考研、四六级、托福雅思等
-        </p>
-      </header>
+  <main class="rw-page">
+    <div class="rw-container">
+      <CoursePageHeader />
 
-      <el-tabs type="card" v-model="currentTab" @tab-change="getList">
-        <el-tab-pane name="list" label="精选课程"></el-tab-pane>
-        <el-tab-pane v-if="userStore.user?.id" name="my" label="我的课程"></el-tab-pane>
-      </el-tabs>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        <article
-          v-for="item in list"
-          :key="item.id"
-          class="group card overflow-hidden flex flex-col cursor-pointer"
-        >
-          <div class="relative aspect-4/3 bg-surface overflow-hidden">
-            <img
-              :src="imageSrc(item.url)"
-              :alt="item.name"
-              class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-            />
-            <div
-              class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur text-xs font-medium text-text-secondary shadow-sm"
-            >
-              词汇
-            </div>
-          </div>
-          <div class="p-5 flex-1 flex flex-col">
-            <h2 class="text-base font-semibold text-text-primary line-clamp-1">{{ item.name }}</h2>
-            <p class="mt-2 text-sm text-text-secondary line-clamp-2 leading-relaxed flex-1">
-              {{ item.description }}
-            </p>
-            <div class="mt-4 pt-4 border-t border-border flex items-center justify-between gap-3">
-              <span class="text-xs text-text-tertiary truncate">讲师 {{ item.teacher }}</span>
-              <span class="text-lg font-bold text-primary-600 shrink-0">¥{{ item.price }}</span>
-            </div>
-            <button
-              type="button"
-              @click="openPay(item)"
-              class="mt-4 w-full py-2.5 rounded-xl text-sm font-medium text-primary-600 border border-primary-200 bg-white hover:bg-primary-50 transition-colors cursor-pointer"
-            >
-              {{ currentTab === 'list' ? '购买课程' : '学习课程' }}
-            </button>
-          </div>
-        </article>
+      <div class="course-tabs" role="tablist" aria-label="课程类型">
+        <button v-for="tab in visibleTabs" :key="tab.value" type="button" role="tab"
+          :aria-selected="currentTab === tab.value"
+          :class="['course-tab', { 'course-tab-active': currentTab === tab.value }]" @click="setTab(tab.value)">
+          {{ tab.label }}
+        </button>
       </div>
-      <el-empty v-if="list.length === 0" description="暂无课程" />
+
+      <UiAlert v-if="errorMessage" tone="error" title="课程加载失败" :description="errorMessage" closable class="course-error"
+        @close="errorMessage = ''" />
+
+      <CourseGrid :items="courses" :loading="isLoading" :mode="currentTab" @action="openPay"
+        @reset="handleEmptyAction" />
     </div>
+
     <CoursePay v-model="payVisible" :course="selectedCourse" />
-  </div>
+  </main>
 </template>
+
 <script setup lang="ts">
-  import { ref, onMounted } from 'vue'
-  import type { CourseList } from '@en/common/course'
-  import { getCourseList, getMyCourse } from '@/apis/course'
-  import { uploadUrl } from '@/apis'
-  import CoursePay from './components/Pay.vue'
-  import type { Course } from '@en/common/course'
-  import { useLogin } from '@/hooks/useLogin'
-  import { useUserStore } from '@/stores/user'
-  import { useRouter } from 'vue-router'
-  const router = useRouter()
-  const userStore = useUserStore()
-  const currentTab = ref('list')
-  const { login } = useLogin()
-  const list = ref<CourseList>([])
-  const payVisible = ref(false) //控制弹框的显示
-  const selectedCourse = ref<Course | null>(null) //选中的课程
-  const getList = async () => {
-    if (currentTab.value === 'list') {
-      const res = await getCourseList()
-      list.value = res.data
-    } else {
-      const res = await getMyCourse()
-      list.value = res.data
-    }
+import { computed, onMounted, shallowRef } from 'vue'
+import { useRouter } from 'vue-router'
+import type { Course, CourseList } from '@en/common/course'
+import { getCourseList, getMyCourse } from '@/apis/course'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import { useLogin } from '@/hooks/useLogin'
+import { useUserStore } from '@/stores/user'
+import CourseGrid from './components/CourseGrid.vue'
+import CoursePageHeader from './components/CoursePageHeader.vue'
+import CoursePay from './components/Pay.vue'
+
+type CourseTab = 'list' | 'my'
+
+const router = useRouter()
+const userStore = useUserStore()
+const { login } = useLogin()
+
+const courses = shallowRef<CourseList>([])
+const currentTab = shallowRef<CourseTab>('list')
+const isLoading = shallowRef(false)
+const errorMessage = shallowRef('')
+const payVisible = shallowRef(false)
+const selectedCourse = shallowRef<Course | null>(null)
+
+const tabs: Array<{ value: CourseTab; label: string }> = [
+  { value: 'list', label: '精选课程' },
+  { value: 'my', label: '我的课程' },
+]
+
+const visibleTabs = computed(() =>
+  userStore.getUser ? tabs : tabs.filter(tab => tab.value === 'list')
+)
+
+const getList = async () => {
+  isLoading.value = true
+  errorMessage.value = ''
+  try {
+    const response = currentTab.value === 'list' ? await getCourseList() : await getMyCourse()
+    courses.value = response.data
+    if (!response.success) errorMessage.value = response.message
+  } catch {
+    errorMessage.value = '暂时无法获取课程，请稍后重试'
+  } finally {
+    isLoading.value = false
   }
-  //打开支付弹框
-  const openPay = async (course: Course) => {
+}
+
+const setTab = (tab: CourseTab) => {
+  currentTab.value = tab
+  void getList()
+}
+
+const handleEmptyAction = () => {
+  if (currentTab.value === 'my') {
+    setTab('list')
+  } else {
+    void getList()
+  }
+}
+
+const openPay = async (course: Course) => {
+  try {
     await login()
-    if (currentTab.value === 'list') {
-      payVisible.value = true
-      selectedCourse.value = course
-    } else {
-      router.push(`/courses/learn/${course.id}/${course.name}`)
-    }
+  } catch {
+    return
   }
-  const imageSrc = (url: string) => {
-    return uploadUrl + url
+  if (!userStore.getUser) return
+
+  if (currentTab.value === 'list') {
+    selectedCourse.value = course
+    payVisible.value = true
+  } else {
+    await router.push(`/courses/learn/${course.id}/${course.name}`)
   }
-  onMounted(() => {
-    getList()
-  })
+}
+
+onMounted(() => {
+  void getList()
+})
 </script>
+
+<style scoped>
+.course-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.course-tab {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--rw-border);
+  border-radius: var(--rw-radius-md);
+  background: var(--rw-card);
+  color: var(--rw-muted);
+  font-family: var(--font-read-sans);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.course-tab-active {
+  border-color: var(--rw-green);
+  background: var(--rw-green-light);
+  color: var(--rw-green);
+  font-weight: 600;
+}
+
+.course-error {
+  margin-bottom: 18px;
+}
+</style>

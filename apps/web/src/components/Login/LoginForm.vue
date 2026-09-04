@@ -1,87 +1,95 @@
 <template>
-  <div class="mb-8">
-    <h1 class="section-title">登录 English App</h1>
-    <p class="section-desc">继续你的英语学习之旅</p>
-  </div>
+  <form class="auth-form" @submit.prevent="handleLogin">
+    <UiInput
+      v-model="form.phone"
+      label="手机号"
+      type="tel"
+      placeholder="请输入手机号"
+      :maxlength="11"
+      autocomplete="tel"
+      prefix-icon="phone"
+      :error="errors.phone"
+    />
+    <UiInput
+      v-model="form.password"
+      label="密码"
+      type="password"
+      placeholder="请输入密码（至少 8 位）"
+      autocomplete="current-password"
+      prefix-icon="lock"
+      show-password-toggle
+      :error="errors.password"
+    />
 
-  <el-form ref="formRef" :model="form" :rules="rules" class="space-y-5">
-    <el-form-item prop="phone">
-      <el-input
-        :maxlength="11"
-        v-model="form.phone"
-        placeholder="请输入手机号"
-        size="large"
-        class="h-11"
-        :prefix-icon="User"
-      />
-    </el-form-item>
+    <UiAlert
+      v-if="apiError"
+      tone="error"
+      title="登录失败"
+      :description="apiError"
+      closable
+      @close="apiError = ''"
+    />
 
-    <el-form-item prop="password">
-      <el-input
-        v-model="form.password"
-        type="password"
-        placeholder="请输入密码"
-        size="large"
-        class="h-11"
-        :prefix-icon="Lock"
-        show-password
-      />
-    </el-form-item>
-
-    <el-form-item class="pt-4">
-      <el-button
-        type="primary"
-        size="large"
-        class="w-full h-11 text-base font-semibold"
-        @click="handleLogin"
-      >
-        登录
-      </el-button>
-    </el-form-item>
-  </el-form>
+    <UiButton type="submit" size="lg" full-width :loading="isLoading"> 登录 </UiButton>
+  </form>
 </template>
 
 <script setup lang="ts">
-  import { ref, useTemplateRef, toRaw } from 'vue'
-  import { User, Lock } from '@element-plus/icons-vue'
-  import { login } from '@/apis/user' //登录的接口
-  import type { UserLogin } from '@en/common/user' //登录类型
-  import md5 from 'md5' //md5加密
-  import type { FormInstance } from 'element-plus'
-  import { ElMessage } from 'element-plus'
-  import { useUserStore } from '@/stores/user'
+  import { reactive, ref, shallowRef, toRaw } from 'vue'
+  import md5 from 'md5'
+  import type { UserLogin } from '@en/common/user'
+  import { login } from '@/apis/user'
+  import UiAlert from '@/components/ui/UiAlert.vue'
+  import UiButton from '@/components/ui/UiButton.vue'
+  import UiInput from '@/components/ui/UiInput.vue'
   import { useLogin } from '@/hooks/useLogin'
+  import { useUserStore } from '@/stores/user'
+
   const { hide } = useLogin()
-  const formRef = useTemplateRef<FormInstance>('formRef')
   const userStore = useUserStore()
+
   const form = ref<UserLogin>({
     phone: '',
     password: '',
   })
+  const errors = reactive<Record<string, string>>({})
+  const apiError = shallowRef('')
+  const isLoading = shallowRef(false)
 
-  const rules = {
-    phone: [
-      { required: true, message: '请输入手机号', trigger: 'blur' },
-      { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' },
-    ],
-    password: [
-      { required: true, message: '请输入密码', trigger: 'blur' },
-      { min: 8, message: '密码长度至少为8位', trigger: 'blur' },
-    ],
+  const validate = () => {
+    errors.phone = ''
+    errors.password = ''
+    if (!/^1[3-9]\d{9}$/.test(form.value.phone)) errors.phone = '请输入正确的手机号'
+    if (form.value.password.length < 8) errors.password = '密码长度至少为 8 位'
+    return !errors.phone && !errors.password
   }
 
   const handleLogin = async () => {
-    await formRef.value?.validate() //触发校验的
-    const res = await login({
-      ...toRaw(form.value),
-      password: toRaw(md5(form.value.password)),
-    })
-    if (res.code === 200) {
-      userStore.setUser(res.data)
-      ElMessage.success('登录成功')
-      hide()
-    } else {
-      ElMessage.error(res.message)
+    if (!validate()) return
+    isLoading.value = true
+    apiError.value = ''
+    try {
+      const response = await login({
+        ...toRaw(form.value),
+        password: md5(form.value.password),
+      })
+      if (response.code === 200) {
+        userStore.setUser(response.data)
+        hide()
+      } else {
+        apiError.value = response.message
+      }
+    } catch {
+      apiError.value = '网络异常，请稍后重试'
+    } finally {
+      isLoading.value = false
     }
   }
 </script>
+
+<style scoped>
+  .auth-form {
+    display: grid;
+    gap: 15px;
+  }
+</style>

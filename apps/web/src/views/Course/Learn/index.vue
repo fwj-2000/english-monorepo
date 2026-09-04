@@ -1,154 +1,159 @@
 <template>
-  <div class="min-h-[60vh] bg-surface">
-    <div class="page-container pt-12 pb-24">
-      <header class="mb-10 text-center">
-        <h1 class="text-3xl font-bold text-text-primary tracking-tight sm:text-4xl">{{ title }}</h1>
-        <p class="mt-3 text-text-secondary text-sm">请根据释义和翻译拼写单词</p>
-      </header>
+  <main class="rw-page">
+    <div class="rw-container">
+      <UiPageHeader :title="title" description="请根据释义和翻译拼写单词" />
 
-      <el-skeleton v-if="isLoading" :rows="10" animated />
+      <UiAlert
+        v-if="notice"
+        :tone="notice.tone"
+        :title="notice.title"
+        :description="notice.description"
+        closable
+        class="learn-notice"
+        @close="notice = null"
+      />
 
-      <div v-if="list.length === 0" class="flex justify-center py-20">
-        <el-empty description="暂无单词或您尚未购买该课程" />
-      </div>
+      <UiSkeleton v-if="isLoading" variant="lines" :lines="10" />
+
+      <UiEmpty
+        v-else-if="list.length === 0"
+        icon="book"
+        title="暂无单词"
+        description="你还没有购买该课程，或课程暂时没有可学习的单词"
+      >
+        <UiButton variant="outline" @click="goBack">返回课程</UiButton>
+      </UiEmpty>
 
       <template v-else>
-        <!-- 本组已学完 -->
-        <div v-if="currentIndex >= list.length" class="text-center py-16 px-6 card">
-          <p class="text-text-secondary mb-6">本组 10 个词已学完</p>
-          <el-button type="primary" size="large" @click="saveWordMaster"> 再练一组 </el-button>
+        <div v-if="currentIndex >= list.length" class="learn-finished">
+          <div class="learn-finished-icon">
+            <RwIcon name="check-circle" :size="30" />
+          </div>
+          <h2>本组 {{ list.length }} 个词已学完</h2>
+          <p>完成本组学习后，可以继续下一组单词。</p>
+          <UiButton @click="saveWordMaster">再练一组</UiButton>
         </div>
 
-        <!-- 当前单词卡片 -->
-        <div v-else>
-          <div class="mb-4 flex items-center justify-between text-sm text-text-tertiary">
+        <article v-else class="learn-card">
+          <div class="learn-card-top">
             <span>第 {{ currentIndex + 1 }} / {{ list.length }} 个</span>
+            <UiButton
+              variant="ghost"
+              size="icon"
+              :aria-label="isWordBlurred ? '显示单词' : '隐藏单词'"
+              @click="isWordBlurred = !isWordBlurred"
+            >
+              <RwIcon :name="isWordBlurred ? 'eye' : 'eye-off'" :size="17" />
+            </UiButton>
           </div>
-          <article class="card overflow-hidden">
-            <div class="p-8 sm:p-10 relative">
-              <div class="flex justify-center mb-6">
-                <div
-                  :class="{ 'filter blur-md select-none': isWordBlurred }"
-                  class="transition-all duration-300 min-h-10 flex flex-col items-center text-center"
-                >
-                  <div class="text-2xl sm:text-3xl font-bold text-primary-600 tracking-tight">
-                    {{ currentWord?.word }}
-                  </div>
-                  <div class="flex items-center justify-center gap-2 mt-1">
-                    <span
-                      v-if="currentWord?.phonetic"
-                      class="text-base text-text-tertiary font-mono"
-                    >
-                      {{ currentWord.phonetic }}
-                    </span>
-                    <el-icon
-                      v-if="currentWord?.word"
-                      class="shrink-0 cursor-pointer text-text-tertiary hover:text-primary-500 transition-colors"
-                      :size="18"
-                      title="发音"
-                      @click="playAudio(currentWord!.word)"
-                    >
-                      <VideoPlay />
-                    </el-icon>
-                  </div>
-                </div>
-                <el-icon
-                  class="absolute! right-10 top-10 cursor-pointer text-text-tertiary hover:text-primary-500 transition-colors"
-                  :size="18"
-                  :title="isWordBlurred ? '点击显示单词' : '点击隐藏单词'"
-                  @click="isWordBlurred = !isWordBlurred"
-                >
-                  <View v-if="isWordBlurred" />
-                  <Hide v-else />
-                </el-icon>
-              </div>
-              <!-- 释义 -->
-              <div class="mb-4 rounded-lg bg-surface border border-border p-4">
-                <p class="text-xs font-medium text-text-tertiary mb-2">释义</p>
-                <div
-                  class="text-text-primary leading-relaxed prose prose-sm max-w-none"
-                  v-html="currentWord?.definition"
-                />
-              </div>
-              <!-- 翻译 -->
-              <div class="rounded-lg bg-surface border border-border p-4">
-                <p class="text-xs font-medium text-text-tertiary mb-2">翻译</p>
-                <div
-                  class="text-text-primary leading-relaxed whitespace-pre-line prose prose-sm max-w-none"
-                  v-html="currentWord?.translation"
-                />
-              </div>
-              <!--拼写练习-->
-              <div class="rounded-lg bg-surface border border-border p-4">
-                <p class="text-xs font-medium text-text-tertiary mb-2">拼写</p>
-                <div class="flex items-center gap-2 justify-center">
-                  <input
-                    :maxlength="1"
-                    ref="inputRefs"
-                    @input="onInput(index)"
-                    v-for="(item, index) in wordList"
-                    @keydown="onKeyDown(index, $event)"
-                    :key="index"
-                    type="text"
-                    v-model="item.input"
-                    :class="{
-                      'border-primary-500!': item.isTrue === true,
-                      'border-red-500!': item.isTrue === false,
-                    }"
-                    class="border-0 border-b-2 border-border focus:border-primary-500 bg-transparent outline-none w-10 text-center text-2xl font-bold"
-                  />
-                </div>
-              </div>
-              <div class="flex justify-end gap-2 mt-6">
+
+          <div class="learn-word-visual">
+            <div
+              :class="['learn-word', { 'learn-word-blurred': isWordBlurred }]"
+              :aria-hidden="isWordBlurred"
+            >
+              <h2>{{ currentWord?.word }}</h2>
+              <div class="learn-word-meta">
+                <span v-if="currentWord?.phonetic">{{ currentWord.phonetic }}</span>
                 <button
-                  @click="pagePrev"
-                  class="btn-ghost border border-border px-4 py-2 text-sm rounded-xl cursor-pointer"
+                  v-if="currentWord?.word"
+                  class="learn-audio"
+                  type="button"
+                  aria-label="播放发音"
+                  @click="playAudio(currentWord!.word)"
                 >
-                  上一个
-                </button>
-                <button @click="pageNext" class="btn-primary px-4 py-2 text-sm cursor-pointer">
-                  下一个
+                  <RwIcon name="volume" :size="17" />
                 </button>
               </div>
             </div>
-          </article>
-        </div>
+          </div>
+
+          <div class="learn-detail">
+            <p class="learn-detail-label">释义</p>
+            <p class="learn-detail-value">{{ currentWord?.definition }}</p>
+          </div>
+          <div class="learn-detail">
+            <p class="learn-detail-label">翻译</p>
+            <p class="learn-detail-value">{{ currentWord?.translation }}</p>
+          </div>
+
+          <div class="learn-spelling">
+            <p class="learn-detail-label">拼写</p>
+            <div class="learn-spelling-inputs">
+              <input
+                v-for="(item, index) in wordList"
+                :key="index"
+                ref="inputRefs"
+                v-model="item.input"
+                type="text"
+                maxlength="1"
+                :class="{
+                  'learn-input-correct': item.isTrue === true,
+                  'learn-input-wrong': item.isTrue === false,
+                }"
+                @input="onInput(index)"
+                @keydown="onKeyDown(index, $event)"
+              />
+            </div>
+          </div>
+
+          <div class="learn-actions">
+            <UiButton variant="outline" @click="pagePrev">上一个</UiButton>
+            <UiButton @click="pageNext">下一个</UiButton>
+          </div>
+        </article>
       </template>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup lang="ts">
-  import { ref, onMounted, watch, nextTick, computed, useTemplateRef } from 'vue'
-  import { useRoute } from 'vue-router'
+  import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+  import { useRoute, useRouter } from 'vue-router'
   import type { Word } from '@en/common/word'
+  import RwIcon from '@/components/RwIcon.vue'
+  import UiAlert from '@/components/ui/UiAlert.vue'
+  import UiButton from '@/components/ui/UiButton.vue'
+  import UiEmpty from '@/components/ui/UiEmpty.vue'
+  import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+  import UiSkeleton from '@/components/ui/UiSkeleton.vue'
   import { useAudio } from '@/hooks/useAudio'
-  import { View, Hide, VideoPlay } from '@element-plus/icons-vue'
-  import { getWordList, saveWordMaster as saveWordMasterApi } from '@/apis/learn'
-  import { ElMessage } from 'element-plus'
   import { useUserStore } from '@/stores/user'
-  const userStore = useUserStore()
-  const inputRefs = useTemplateRef<HTMLInputElement[]>('inputRefs')
+  import { getWordList, saveWordMaster as saveWordMasterApi } from '@/apis/learn'
+
   interface WordItem {
     word: string
     input: string
     isTrue: boolean | undefined
   }
-  const { playAudio } = useAudio({}) //发音的api
+
+  type Notice = {
+    tone: 'success' | 'error'
+    title: string
+    description?: string
+  }
+
   const route = useRoute()
-  const title = route.params.title || '我的课程'
-  const isLoading = ref(false) //默认不加载
-  const list = ref<Word[]>([]) //单词列表 [{},{},....] list[currentIndex.value]
-  const currentIndex = ref(0) //当前单词索引
-  const isWordBlurred = ref(true) //是否模糊显示单词 默认是模糊的
-  const currentWord = computed<Word | undefined>(() => list.value[currentIndex.value]) //当前的单词
-  const wordList = ref<WordItem[]>([]) //拼写列表
+  const router = useRouter()
+  const userStore = useUserStore()
+  const { playAudio } = useAudio({})
+  const inputRefs = useTemplateRef<HTMLInputElement[]>('inputRefs')
+
+  const title = String(route.params.title || '我的课程')
+  const isLoading = shallowRef(false)
+  const list = ref<Word[]>([])
+  const currentIndex = shallowRef(0)
+  const isWordBlurred = shallowRef(true)
+  const wordList = ref<WordItem[]>([])
+  const notice = shallowRef<Notice | null>(null)
+
+  const currentWord = computed<Word | undefined>(() => list.value[currentIndex.value])
 
   watch(
     currentWord,
     () => {
       isWordBlurred.value = true
-      const current = currentWord.value?.word || '' //读取当前的单词
+      const current = currentWord.value?.word || ''
       wordList.value = Array.from(current).map(item => ({
         word: item,
         input: '',
@@ -158,72 +163,86 @@
     { immediate: true }
   )
 
-  //上一个
+  const goBack = () => {
+    void router.push('/courses/index')
+  }
+
   const pagePrev = () => {
     if (currentIndex.value <= 0) return
-    currentIndex.value--
+    currentIndex.value -= 1
   }
-  //下一个
+
   const pageNext = () => {
     if (wordList.value.some(item => !item.isTrue)) {
-      ElMessage.error('请先完成拼写')
+      notice.value = {
+        tone: 'error',
+        title: '请先完成拼写',
+        description: '所有字母都正确后再进入下一个单词。',
+      }
       return
     }
-    currentIndex.value++
+    notice.value = null
+    currentIndex.value += 1
   }
 
-  //保存的方法
   const saveWordMaster = async () => {
-    //找到单词所有的id并且是一个数组
+    if (!currentWord.value) return
     const wordIds = list.value.map(item => item.id)
-    const res = await saveWordMasterApi(wordIds)
-    if (res.success) {
+    const response = await saveWordMasterApi(wordIds)
+    if (response.success) {
       currentIndex.value = 0
-      getWordListData()
-      userStore.updateUserWordNumber(res.data.wordNumber)
-      ElMessage.success(res.message)
+      userStore.updateUserWordNumber(response.data.wordNumber)
+      notice.value = {
+        tone: 'success',
+        title: '本组已保存',
+        description: response.message,
+      }
+      await getWordListData()
     } else {
-      ElMessage.error(res.message)
+      notice.value = {
+        tone: 'error',
+        title: '保存失败',
+        description: response.message,
+      }
     }
   }
 
-  //输入的方法
   const onInput = (index: number) => {
     const current = wordList.value[index]
+    if (!current) return
     current.isTrue = current.word === current.input
-    nextTick(() => {
-      const inputs = inputRefs.value as HTMLInputElement[]
-      if (index < inputs.length - 1) {
-        //不是最后一个输入框
-        inputs[index + 1].focus() //下一个输入框聚焦
-      }
+    void nextTick(() => {
+      const inputs = inputRefs.value ?? []
+      const nextInput = inputs[index + 1]
+      if (index < inputs.length - 1 && nextInput) nextInput.focus()
     })
   }
-  //按键的方法
+
   const onKeyDown = (index: number, event: KeyboardEvent) => {
+    const current = wordList.value[index]
+    if (!current) return
     if (event.key === 'Backspace') {
       event.preventDefault()
-      const current = wordList.value[index]
       current.input = ''
       current.isTrue = undefined
-      nextTick(() => {
-        const inputs = inputRefs.value as HTMLInputElement[]
-        if (index > 0) {
-          //不是第一个输入框
-          inputs[index - 1].focus()
-        }
+      void nextTick(() => {
+        const inputs = inputRefs.value ?? []
+        const previousInput = inputs[index - 1]
+        if (index > 0 && previousInput) previousInput.focus()
       })
+      return
     }
-    //按下了一个键盘的某个字符 不是ctrl、不是windows win Mac command、不是alt键
-    if (event.key.length == 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      const current = wordList.value[index]
-      if (current.input && index < wordList.value.length - 1) {
+
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const nextCurrent = wordList.value[index + 1]
+      if (current.input && index < wordList.value.length - 1 && nextCurrent) {
         event.preventDefault()
-        wordList.value[index + 1].input = event.key
-        wordList.value[index + 1].isTrue = wordList.value[index + 1].word === event.key
-        nextTick(() => {
-          const inputs = inputRefs.value as HTMLInputElement[]
-          inputs[index + 1].focus()
+        nextCurrent.input = event.key
+        nextCurrent.isTrue = nextCurrent.word === event.key
+        void nextTick(() => {
+          const inputs = inputRefs.value ?? []
+          const nextInput = inputs[index + 1]
+          if (nextInput) nextInput.focus()
         })
       }
     }
@@ -231,16 +250,212 @@
 
   const getWordListData = async () => {
     isLoading.value = true
-    const res = await getWordList(route.params.courseId as string)
-    isLoading.value = false
-    if (res.success) {
-      list.value = res.data
-    } else {
-      ElMessage.error(res.message)
+    notice.value = null
+    try {
+      const response = await getWordList(String(route.params.courseId))
+      if (response.success) {
+        list.value = response.data
+      } else {
+        notice.value = {
+          tone: 'error',
+          title: '加载失败',
+          description: response.message,
+        }
+      }
+    } catch {
+      notice.value = {
+        tone: 'error',
+        title: '加载失败',
+        description: '网络异常，请稍后重试',
+      }
+    } finally {
+      isLoading.value = false
     }
   }
 
   onMounted(() => {
-    getWordListData()
+    void getWordListData()
   })
 </script>
+
+<style scoped>
+  .learn-notice {
+    margin-bottom: 18px;
+  }
+
+  .learn-finished {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 300px;
+    padding: 36px;
+    text-align: center;
+  }
+
+  .learn-finished-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 18px;
+    border-radius: var(--rw-radius-lg);
+    background: var(--rw-green-light);
+    color: var(--rw-green);
+  }
+
+  .learn-finished h2 {
+    margin: 0;
+    color: var(--rw-ink);
+    font-family: var(--font-read-serif);
+    font-size: 24px;
+  }
+
+  .learn-finished p {
+    margin: 10px 0 22px;
+    color: var(--rw-muted);
+    font-family: var(--font-read-sans);
+  }
+
+  .learn-card {
+    padding: 28px;
+    border: 1px solid var(--rw-border);
+    border-radius: var(--rw-radius-lg);
+    background: var(--rw-card);
+    box-shadow: var(--rw-shadow-sm);
+  }
+
+  .learn-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+    color: var(--rw-muted);
+    font-family: var(--font-read-sans);
+    font-size: 13px;
+  }
+
+  .learn-word-visual {
+    display: flex;
+    justify-content: center;
+    margin: 12px 0 26px;
+  }
+
+  .learn-word {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    text-align: center;
+    transition:
+      filter 0.2s ease,
+      opacity 0.2s ease;
+  }
+
+  .learn-word-blurred {
+    filter: blur(7px);
+    opacity: 0.55;
+    user-select: none;
+  }
+
+  .learn-word h2 {
+    margin: 0;
+    color: var(--rw-green);
+    font-family: var(--font-read-serif);
+    font-size: 36px;
+  }
+
+  .learn-word-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--rw-muted);
+    font-family: var(--font-read-sans);
+  }
+
+  .learn-audio {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--rw-muted);
+    cursor: pointer;
+  }
+
+  .learn-audio:hover {
+    background: var(--rw-green-light);
+    color: var(--rw-green);
+  }
+
+  .learn-detail,
+  .learn-spelling {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--rw-border);
+    border-radius: var(--rw-radius-md);
+    background: var(--rw-paper);
+  }
+
+  .learn-detail-label {
+    margin: 0 0 7px;
+    color: var(--rw-muted);
+    font-family: var(--font-read-sans);
+    font-size: 12px;
+  }
+
+  .learn-detail-value {
+    margin: 0;
+    color: var(--rw-ink);
+    font-family: var(--font-read-sans);
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-line;
+  }
+
+  .learn-spelling-inputs {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  .learn-spelling-inputs input {
+    width: 38px;
+    height: 42px;
+    border: 0;
+    border-bottom: 2px solid var(--rw-border);
+    background: transparent;
+    color: var(--rw-ink);
+    font-family: var(--font-read-sans);
+    font-size: 24px;
+    text-align: center;
+    outline: 0;
+  }
+
+  .learn-spelling-inputs input:focus {
+    border-color: var(--rw-green);
+  }
+
+  .learn-input-correct {
+    border-color: var(--rw-green) !important;
+  }
+
+  .learn-input-wrong {
+    border-color: var(--rw-danger) !important;
+  }
+
+  .learn-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 22px;
+  }
+</style>

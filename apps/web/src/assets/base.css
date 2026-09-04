@@ -1,8 +1,10 @@
-@import "tailwindcss";
-@import "./css/design-tokens.css";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+@import './css/design-tokens.css';
+@import './css/readword.css';
 
 html,
 body,
 #app {
-  @apply h-full w-full
+  @apply h-full w-full;
 }

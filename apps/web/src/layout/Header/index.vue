@@ -1,123 +1,157 @@
 <template>
-  <header
-    class="flex items-center h-16 border-b border-border justify-center sticky top-0 bg-white/95 backdrop-blur z-header"
-  >
-    <div class="page-container flex items-center justify-between">
-      <!-- Logo -->
-      <div class="flex items-center gap-3">
-        <div
-          class="w-9 h-9 bg-primary-600 text-white rounded-lg flex items-center justify-center text-lg font-bold"
-        >
-          E
-        </div>
-        <span class="text-lg font-semibold text-text-primary">English App</span>
-      </div>
+  <header class="rw-header">
+    <div class="rw-container rw-header-inner">
+      <button class="rw-logo" type="button" @click="gotoPath('/')">ReadWord</button>
 
-      <!-- 导航 -->
-      <nav class="flex items-center gap-1">
-        <template v-for="route in routes" :key="route.path">
-          <button
-            @click="gotoPath(route.path)"
-            :class="[
-              'inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg font-medium transition-colors duration-150',
-              isActive(route.path),
-            ]"
-          >
-            <el-icon :size="18">
-              <component :is="route.icon" />
-            </el-icon>
-            <span>{{ route.name }}</span>
-          </button>
-        </template>
+      <nav class="rw-nav" aria-label="主导航">
+        <button
+          v-for="route in routes"
+          :key="route.path"
+          type="button"
+          :class="['rw-nav-button', { 'rw-nav-active': isActive(route.path) }]"
+          @click="gotoPath(route.path)"
+        >
+          {{ route.name }}
+        </button>
       </nav>
 
-      <!-- 右侧：统计 + 用户 -->
-      <div class="flex items-center gap-3">
-        <!-- 单词数 -->
-        <div
-          class="flex items-center gap-1.5 px-3 py-1.5 bg-primary-50 text-primary-700 rounded-full text-sm font-medium"
+      <div class="rw-header-actions">
+        <button
+          class="rw-theme-toggle"
+          type="button"
+          :aria-label="isDark ? '切换浅色模式' : '切换暗色模式'"
+          @click="toggleTheme"
         >
-          <el-icon :size="16"><Sunny /></el-icon>
-          <span>{{ userStore.getUser?.wordNumber ?? 0 }}</span>
-        </div>
-        <!-- 打卡天数 -->
-        <div
-          class="flex items-center gap-1.5 px-3 py-1.5 bg-accent-50 text-accent-500 rounded-full text-sm font-medium"
-        >
-          <el-icon :size="16"><Star /></el-icon>
-          <span>{{ userStore.getUser?.dayNumber ?? 0 }}</span>
-        </div>
+          <RwIcon :name="isDark ? 'sun' : 'moon'" :size="16" />
+        </button>
 
-        <!-- 用户头像 + 弹窗 -->
-        <el-popover :width="340" trigger="click">
-          <template #reference>
-            <div class="flex items-center gap-2 pl-3 border-l border-border cursor-pointer">
-              <img class="w-9 h-9 rounded-full" :src="avatar" />
-              <span class="text-sm font-medium text-text-secondary">{{
-                userStore.getUser?.name ?? '游客'
-              }}</span>
+        <template v-if="!isLoggedIn">
+          <button class="rw-login-link" type="button" @click="openLogin">登录</button>
+          <button class="rw-btn-primary rw-btn-small" type="button" @click="startLearning">
+            免费开始
+          </button>
+        </template>
+
+        <template v-else>
+          <button class="rw-btn-primary rw-btn-small" type="button" @click="startLearning">
+            继续学习
+          </button>
+          <details class="rw-user-menu">
+            <summary class="rw-user-summary">
+              <img :src="avatar" alt="" />
+              <span class="rw-user-name">{{ userStore.getUser?.name ?? '用户' }}</span>
+            </summary>
+            <div class="rw-user-menu-panel">
+              <button type="button" @click="router.push('/setting/index')">个人资料</button>
+              <button type="button" @click="logout">退出登录</button>
             </div>
-          </template>
-          <Profile />
-        </el-popover>
+          </details>
+        </template>
+      </div>
+
+      <div class="rw-mobile-actions">
+        <button
+          class="rw-theme-toggle"
+          type="button"
+          :aria-label="isDark ? '切换浅色模式' : '切换暗色模式'"
+          @click="toggleTheme"
+        >
+          <RwIcon :name="isDark ? 'sun' : 'moon'" :size="16" />
+        </button>
+        <button
+          class="rw-hamburger"
+          type="button"
+          aria-label="菜单"
+          :aria-expanded="menuOpen"
+          @click="menuOpen = !menuOpen"
+        >
+          <RwIcon :name="menuOpen ? 'close' : 'menu'" :size="20" />
+        </button>
       </div>
     </div>
+
+    <Transition name="rw-menu">
+      <nav v-if="menuOpen" class="rw-mobile-menu" aria-label="移动端导航">
+        <button
+          v-for="route in routes"
+          :key="route.path"
+          class="rw-mobile-nav-button"
+          type="button"
+          @click="gotoMobilePath(route.path)"
+        >
+          {{ route.name }}
+        </button>
+        <button v-if="!isLoggedIn" class="rw-mobile-nav-button" type="button" @click="openLogin">
+          登录
+        </button>
+        <button class="rw-btn-primary" type="button" @click="startLearning">
+          {{ isLoggedIn ? '继续学习' : '免费开始学习' }}
+        </button>
+      </nav>
+    </Transition>
   </header>
 </template>
 
 <script setup lang="ts">
-  import {
-    Sunny,
-    Star,
-    HomeFilled,
-    Notebook,
-    MagicStick,
-    Reading,
-    Setting,
-  } from '@element-plus/icons-vue'
+  import { computed, shallowRef, watch } from 'vue'
   import { useRouter } from 'vue-router'
-  import { watch, ref } from 'vue'
-  import { useUserStore } from '@/stores/user'
-  import Profile from '../Profile/index.vue'
+  import RwIcon from '@/components/RwIcon.vue'
   import { useAvatar } from '@/hooks/useAvatar'
   import { useLogin } from '@/hooks/useLogin'
-  const { avatar } = useAvatar()
-  const { login } = useLogin()
-  const userStore = useUserStore()
-  const router = useRouter()
-  const currentPath = ref('')
+  import { useTheme } from '@/hooks/useTheme'
+  import { useUserStore } from '@/stores/user'
+
   const routes = [
-    { path: '/', name: '主页', icon: HomeFilled, isAuth: false }, //不需要登录
-    { path: '/chat/index', name: 'AI', icon: MagicStick, isAuth: true }, //需要登录
-    { path: '/word-book/index', name: '词库', icon: Notebook, isAuth: false }, //不需要登录
-    { path: '/courses/index', name: '课程', icon: Reading, isAuth: false }, //不需要登录
-    { path: '/setting/index', name: '设置', icon: Setting, isAuth: true }, //需要登录
+    { path: '/', name: '主页', isAuth: false },
+    { path: '/chat/index', name: 'AI', isAuth: true },
+    { path: '/word-book/index', name: '词库', isAuth: false },
+    { path: '/courses/index', name: '课程', isAuth: false },
+    { path: '/setting/index', name: '设置', isAuth: true },
   ]
-  const isActive = (path: string) => {
-    return currentPath.value === path
-      ? 'bg-primary-50 text-primary-700 font-semibold'
-      : 'text-text-secondary hover:bg-primary-50 hover:text-primary-700'
-  }
+
+  const router = useRouter()
+  const userStore = useUserStore()
+  const { avatar } = useAvatar()
+  const { login, logout } = useLogin()
+  const { isDark, toggleTheme } = useTheme()
+
+  const currentPath = shallowRef('')
+  const menuOpen = shallowRef(false)
+  const isLoggedIn = computed(() => Boolean(userStore.getUser))
+
   watch(
     () => router.currentRoute.value,
-    newVal => {
-      currentPath.value = newVal.path
+    route => {
+      currentPath.value = route.path
     },
-    {
-      immediate: true,
-    }
+    { immediate: true }
   )
-  const gotoPath = async (path: string) => {
-    const isAuth = routes.find(route => route.path === path)?.isAuth ?? false
-    //如果是true表示必须登录
-    if (isAuth) {
-      await login()
-      //如果登录了下面的代码才会走
-      if (userStore.getUser) {
-        router.push(path)
-      }
-    } else {
-      router.push(path)
+
+  const isActive = (path: string) => currentPath.value === path
+
+  const openLogin = () => {
+    void login().catch(() => undefined)
+  }
+
+  const startLearning = () => {
+    if (isLoggedIn.value) {
+      void router.push('/courses/index')
+      return
     }
+    openLogin()
+  }
+
+  const gotoPath = async (path: string) => {
+    const route = routes.find(item => item.path === path)
+    if (route?.isAuth && !isLoggedIn.value) {
+      openLogin()
+      return
+    }
+    await router.push(path)
+  }
+
+  const gotoMobilePath = async (path: string) => {
+    menuOpen.value = false
+    await gotoPath(path)
   }
 </script>

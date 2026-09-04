@@ -1,216 +1,239 @@
 <template>
-  <div class="page-container py-8">
-    <div class="flex items-center justify-between mb-6">
-      <div>
-        <h1 class="text-2xl font-bold text-text-primary">设置</h1>
-        <p class="mt-1 text-sm text-text-tertiary">在这里修改你的个人信息与头像</p>
-      </div>
-      <div class="flex gap-2">
-        <el-button @click="init">重置</el-button>
-        <el-button @click="onSave" type="primary">保存</el-button>
+  <main class="rw-page">
+    <div class="rw-container">
+      <UiPageHeader
+        eyebrow="Account Settings"
+        title="设置"
+        description="在这里修改你的个人信息、学习偏好和提醒设置"
+      >
+        <template #actions>
+          <UiButton variant="outline" @click="reset">重置</UiButton>
+          <UiButton :loading="isSaving" @click="onSave">保存</UiButton>
+        </template>
+      </UiPageHeader>
+
+      <UiAlert
+        v-if="notice"
+        :tone="notice.tone"
+        :title="notice.title"
+        :description="notice.description"
+        closable
+        class="settings-notice"
+        @close="notice = null"
+      />
+
+      <div class="settings-layout">
+        <div class="settings-side">
+          <AccountSection
+            v-model:form="form"
+            :avatar-url="avatarUrl"
+            :is-uploading="isUploading"
+            :errors="formErrors"
+            @avatar-select="handleAvatarSelect"
+          />
+          <NotificationSection v-model:form="form" />
+        </div>
+
+        <div class="settings-main">
+          <LearningPreferences v-model:form="form" :errors="formErrors" />
+          <DangerZone :is-clearing="isClearing" @logout="logoutHandle" />
+        </div>
       </div>
     </div>
-    <el-row :gutter="16" class="mt-4">
-      <el-col :span="8">
-        <el-card shadow="never">
-          <template #header>
-            <div class="font-bold">头像</div>
-          </template>
-
-          <div class="flex items-center gap-4">
-            <img
-              class="w-20 h-20 rounded-full object-cover border-2 border-gray-200"
-              :src="previewUrl || avatar"
-              loading="lazy"
-              referrerpolicy="no-referrer"
-            />
-
-            <div class="flex flex-col gap-2">
-              <el-upload
-                :show-file-list="false"
-                :auto-upload="false"
-                accept="image/*"
-                :on-change="onAvatarSelect"
-              >
-                <el-button type="primary">选择头像</el-button>
-              </el-upload>
-
-              <div class="text-xs text-text-tertiary">支持 png/jpg/webp，建议小于 2MB</div>
-            </div>
-          </div>
-        </el-card>
-
-        <el-card shadow="never" class="mt-4">
-          <template #header>
-            <div class="font-bold">账号</div>
-          </template>
-
-          <div class="text-sm text-text-secondary">
-            <div class="flex items-center justify-between">
-              <span>登录状态</span>
-              <el-tag type="success"> 已登录 </el-tag>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-
-      <el-col :span="16">
-        <el-card shadow="never">
-          <template #header>
-            <div class="font-bold">个人信息</div>
-          </template>
-
-          <el-form label-width="140px" :model="form" :rules="rules" ref="formRef" status-icon>
-            <el-form-item label="用户名：" prop="name">
-              <el-input v-model="form.name" placeholder="请输入用户名" clearable />
-            </el-form-item>
-
-            <el-form-item label="邮箱：" prop="email">
-              <el-input v-model="form.email" placeholder="请输入邮箱" clearable />
-            </el-form-item>
-
-            <el-form-item label="定时任务：" prop="isTimingTask">
-              <el-switch v-model="form.isTimingTask" />
-            </el-form-item>
-            <el-form-item label="定时任务时间：" prop="timingTaskTime">
-              <div>
-                <el-time-picker
-                  format="HH:mm:ss"
-                  value-format="HH:mm:ss"
-                  v-model="form.timingTaskTime"
-                  placeholder="请选择定时任务时间"
-                />
-                <div class="text-xs text-text-tertiary mt-3">
-                  tips:只有填写邮箱并且开启定时任务，才能收到每日打卡提醒
-                </div>
-              </div>
-            </el-form-item>
-
-            <el-form-item label="地址：" prop="address">
-              <el-input v-model="form.address" placeholder="请输入地址" clearable />
-            </el-form-item>
-
-            <el-form-item label="签名：" prop="bio">
-              <el-input
-                v-model="form.bio"
-                placeholder="写点什么介绍一下自己"
-                type="textarea"
-                :rows="4"
-                maxlength="120"
-                show-word-limit
-              />
-            </el-form-item>
-          </el-form>
-        </el-card>
-
-        <el-card shadow="never" class="mt-4">
-          <template #header>
-            <div class="font-bold">危险操作</div>
-          </template>
-
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="font-bold text-text-primary">退出登录</div>
-              <div class="text-sm text-text-tertiary">清除本地登录状态</div>
-            </div>
-            <el-button @click="logoutHandle" type="danger" plain> 退出 </el-button>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
-  </div>
+  </main>
 </template>
 
 <script setup lang="ts">
-  import { ref, onMounted, useTemplateRef } from 'vue'
-  import type { UserUpdate } from '@en/common/user'
-  import type { FormRules } from 'element-plus'
-  import avatar from '@/assets/images/avatar/default-avatar.png'
-  import { useUserStore } from '@/stores/user'
-  import { uploadAvatar } from '@/apis/user' //上传头像接口
-  import type { UploadFile, FormInstance } from 'element-plus' //上传文件类型
-  import { updateUser } from '@/apis/user' //更新用户信息接口
-  import { ElMessage, ElMessageBox } from 'element-plus' //提示信息
+  import { computed, onMounted, reactive, shallowRef } from 'vue'
   import { useAvatar } from '@/hooks/useAvatar'
   import { useLogin } from '@/hooks/useLogin'
+  import { useUserStore } from '@/stores/user'
+  import { updateUser, uploadAvatar } from '@/apis/user'
+  import UiAlert from '@/components/ui/UiAlert.vue'
+  import UiButton from '@/components/ui/UiButton.vue'
+  import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+  import AccountSection from './components/AccountSection.vue'
+  import DangerZone from './components/DangerZone.vue'
+  import LearningPreferences from './components/LearningPreferences.vue'
+  import NotificationSection from './components/NotificationSection.vue'
+
+  type SettingsForm = {
+    name: string
+    email: string
+    address: string
+    bio: string
+    isTimingTask: boolean
+    timingTaskTime: string
+    avatar: string
+  }
+
+  type Notice = {
+    tone: 'success' | 'error' | 'warning' | 'info'
+    title: string
+    description?: string
+  }
+
+  const userStore = useUserStore()
   const { customAvatar } = useAvatar()
   const { logout } = useLogin()
-  const formRef = useTemplateRef<FormInstance>('formRef') //表单ref
-  const userStore = useUserStore()
-  const previewUrl = ref<string>('')
-  const form = ref<UserUpdate>({
-    name: '', //用户名
-    email: '', //邮箱
-    isTimingTask: false, //是否开启定时任务
-    timingTaskTime: '', //定时任务时间
-    address: '', //地址
-    bio: '', //签名
-    avatar: '', //头像
+
+  const form = reactive<SettingsForm>({
+    name: '',
+    email: '',
+    address: '',
+    bio: '',
+    isTimingTask: false,
+    timingTaskTime: '',
+    avatar: '',
   })
-  //上传头像
-  const onAvatarSelect = async (file: UploadFile) => {
-    const formData = new FormData()
-    formData.append('file', file.raw as File)
-    const res = await uploadAvatar(formData)
-    if (res.success && res.data) {
-      form.value.avatar = res.data.databaseUrl
-      previewUrl.value = res.data.previewUrl
-    } else {
-      ElMessage.error(res.message)
-    }
-  }
-  //表单验证规则
-  const rules: FormRules = {
-    name: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-    email: [
-      { required: false, message: '请输入邮箱', trigger: 'blur' },
-      {
-        validator: (rule, value, callback) => {
-          if (value && !/^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/.test(value)) {
-            callback(new Error('请输入正确的邮箱'))
-          } else {
-            callback()
-          }
-        },
-        trigger: 'blur',
-      },
-    ],
-    isTimingTask: [
-      { required: true, message: '请选择是否开启定时任务', trigger: 'blur', type: 'boolean' },
-    ],
-    timingTaskTime: [{ required: true, message: '请选择定时任务时间', trigger: 'blur' }],
-  }
-  //提交保存接口的
-  const onSave = async () => {
-    await formRef.value?.validate()
-    const res = await updateUser(form.value)
-    if (res.success && res.data) {
-      userStore.updateUser(res.data) //更新用户信息
-      ElMessage.success('更新成功')
-    } else {
-      ElMessage.error(res.message)
-    }
-  }
-  //退出登录
-  const logoutHandle = () => {
-    ElMessageBox.confirm('确定退出登录吗？', '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning',
-    }).then(() => {
-      logout()
-    })
-  }
+
+  const formErrors = reactive<Record<string, string>>({})
+  const previewUrl = shallowRef('')
+  const isSaving = shallowRef(false)
+  const isUploading = shallowRef(false)
+  const isClearing = shallowRef(false)
+  const notice = shallowRef<Notice | null>(null)
+
+  const avatarUrl = computed(() => previewUrl.value || customAvatar(form.avatar))
 
   const init = () => {
-    //如果用户登录了，则获取用户信息
-    if (userStore.getUser) {
-      form.value = { ...userStore.getUpdateUserInfo }
-      previewUrl.value = customAvatar(form.value.avatar!)
+    const user = userStore.getUser
+    form.name = user?.name ?? ''
+    form.email = user?.email ?? ''
+    form.address = user?.address ?? ''
+    form.bio = user?.bio ?? ''
+    form.isTimingTask = user?.isTimingTask ?? false
+    form.timingTaskTime = user?.timingTaskTime ?? ''
+    form.avatar = user?.avatar ?? ''
+    previewUrl.value = customAvatar(form.avatar)
+    clearErrors()
+  }
+
+  const clearErrors = () => {
+    Object.keys(formErrors).forEach(key => delete formErrors[key])
+  }
+
+  const validate = () => {
+    clearErrors()
+    if (!form.name.trim()) formErrors.name = '请输入用户名'
+    if (form.email && !/^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/.test(form.email)) {
+      formErrors.email = '请输入正确的邮箱'
+    }
+    if (form.bio.length > 120) formErrors.bio = '签名不能超过 120 个字符'
+    if (form.isTimingTask && !form.timingTaskTime) {
+      formErrors.timingTaskTime = '请选择定时任务时间'
+    }
+    return Object.values(formErrors).length === 0
+  }
+
+  const handleAvatarSelect = async (file: File) => {
+    isUploading.value = true
+    notice.value = null
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await uploadAvatar(formData)
+      if (response.success && response.data) {
+        form.avatar = response.data.databaseUrl
+        previewUrl.value = response.data.previewUrl
+        notice.value = {
+          tone: 'success',
+          title: '头像更新成功',
+          description: '保存设置后生效',
+        }
+      } else {
+        notice.value = {
+          tone: 'error',
+          title: '头像上传失败',
+          description: response.message,
+        }
+      }
+    } catch {
+      notice.value = {
+        tone: 'error',
+        title: '头像上传失败',
+        description: '网络异常，请稍后重试',
+      }
+    } finally {
+      isUploading.value = false
     }
   }
 
-  onMounted(() => {
+  const onSave = async () => {
+    if (!validate()) {
+      notice.value = {
+        tone: 'error',
+        title: '请检查表单',
+        description: '部分字段填写不正确，请修正后重试',
+      }
+      return
+    }
+
+    isSaving.value = true
+    notice.value = null
+    try {
+      const response = await updateUser(form)
+      if (response.success && response.data) {
+        userStore.updateUser(response.data)
+        notice.value = {
+          tone: 'success',
+          title: '设置已保存',
+          description: response.message || '个人资料已更新',
+        }
+      } else {
+        notice.value = {
+          tone: 'error',
+          title: '保存失败',
+          description: response.message,
+        }
+      }
+    } catch {
+      notice.value = {
+        tone: 'error',
+        title: '保存失败',
+        description: '网络异常，请稍后重试',
+      }
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  const reset = () => {
     init()
-  })
+    notice.value = null
+  }
+
+  const logoutHandle = () => {
+    if (!window.confirm('确定退出登录吗？')) return
+    isClearing.value = true
+    logout()
+    isClearing.value = false
+  }
+
+  onMounted(init)
 </script>
+
+<style scoped>
+  .settings-notice {
+    margin-bottom: 18px;
+  }
+
+  .settings-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: start;
+    gap: 20px;
+  }
+
+  .settings-side,
+  .settings-main {
+    display: grid;
+    gap: 20px;
+  }
+
+  @media (max-width: 900px) {
+    .settings-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

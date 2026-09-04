@@ -1,173 +1,253 @@
 <template>
-  <Teleport to="body">
-    <Transition name="pay-fade">
-      <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <!-- 遮罩 -->
-        <div class="absolute inset-0 bg-text-primary/50 backdrop-blur-sm" aria-hidden="true" />
+  <UiModal v-model="modelValue" title="确认支付" description="请核对课程信息后完成支付">
+    <UiAlert
+      v-if="notice"
+      :tone="notice.tone"
+      :title="notice.title"
+      :description="notice.description"
+      closable
+      class="pay-notice"
+      @close="notice = null"
+    />
 
-        <!-- 弹框 -->
-        <div
-          class="relative w-full max-w-md rounded-2xl bg-white shadow-xl border border-border overflow-hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pay-dialog-title"
-        >
-          <!-- 标题 -->
-          <div class="px-6 pt-6 pb-4 border-b border-border">
-            <h2 id="pay-dialog-title" class="text-lg font-semibold text-text-primary">确认支付</h2>
-            <p class="mt-1 text-sm text-text-secondary">请核对课程信息后完成支付</p>
-          </div>
-          <!-- 课程信息（有 course 时展示） -->
-          <div v-if="course" class="p-6 space-y-4">
-            <div class="flex gap-4 rounded-xl bg-surface p-4">
-              <div class="w-20 h-20 shrink-0 rounded-lg overflow-hidden bg-border">
-                <img
-                  :src="imageSrc(course.url)"
-                  :alt="course.name"
-                  class="w-full h-full object-cover"
-                />
-              </div>
-              <div class="min-w-0 flex-1">
-                <h3 class="text-sm font-medium text-text-primary line-clamp-2">
-                  {{ course.name }}
-                </h3>
-                <p class="mt-1 text-xs text-text-tertiary">讲师 {{ course.teacher }}</p>
-              </div>
-            </div>
-            <div
-              class="flex items-center justify-between rounded-xl border border-border bg-primary-50 px-4 py-3"
-            >
-              <span class="text-sm text-text-secondary">支付金额</span>
-              <span class="text-xl font-bold text-primary-600">¥{{ course.price }}</span>
-            </div>
-            <!-- 支付剩余时间倒计时（创建订单后显示） -->
-            <div
-              v-if="timeExpire > 0"
-              class="flex flex-col items-center rounded-xl border border-accent-400/20 bg-accent-50 px-4 py-3"
-            >
-              <el-countdown
-                title="支付剩余时间"
-                format="HH:mm:ss"
-                :value="timeExpire"
-                @finish="tips"
-              />
-            </div>
-          </div>
-
-          <!-- 无数据时的占位 -->
-          <div v-else class="p-6 text-center text-sm text-text-tertiary">暂无课程信息</div>
-
-          <!-- 底部按钮 -->
-          <div class="flex gap-3 px-6 pb-6 pt-2">
-            <button
-              type="button"
-              class="flex-1 py-2.5 rounded-xl text-sm font-medium text-text-secondary border border-border bg-white hover:bg-surface transition-colors cursor-pointer"
-              @click="close"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              class="btn-primary flex-1 py-2.5 text-sm cursor-pointer"
-              :disabled="isPay"
-              @click="onConfirm"
-            >
-              {{ isPay ? '支付中...' : '确认支付' }}
-            </button>
-          </div>
+    <template v-if="course">
+      <div class="pay-course">
+        <img :src="imageSrc(course.url)" :alt="course.name" />
+        <div class="pay-course-info">
+          <strong>{{ course.name }}</strong>
+          <span>讲师 {{ course.teacher }}</span>
         </div>
       </div>
-    </Transition>
-  </Teleport>
+
+      <div class="pay-amount">
+        <span>支付金额</span>
+        <strong>¥{{ course.price }}</strong>
+      </div>
+
+      <div v-if="remainingSeconds > 0" class="pay-countdown" role="status">
+        <RwIcon name="clock" :size="16" />
+        <span>支付剩余时间</span>
+        <strong>{{ formatTime }}</strong>
+      </div>
+
+      <div class="pay-actions">
+        <UiButton variant="outline" full-width @click="close">取消</UiButton>
+        <UiButton :loading="isPay" full-width @click="onConfirm">
+          {{ isPay ? '支付中...' : '确认支付' }}
+        </UiButton>
+      </div>
+    </template>
+
+    <UiEmpty v-else icon="warning" title="暂无课程信息" description="请返回课程列表重新选择">
+      <UiButton variant="outline" @click="close">返回</UiButton>
+    </UiEmpty>
+  </UiModal>
 </template>
 
 <script setup lang="ts">
-  import { ref, onMounted, onUnmounted } from 'vue'
+  import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
   import type { Course } from '@en/common/course'
-  import { ElMessage } from 'element-plus'
-  import { uploadUrl } from '@/apis'
   import type { CreatePayDto } from '@en/common/pay'
+  import { uploadUrl } from '@/apis'
   import { createPay } from '@/apis/pay'
+  import RwIcon from '@/components/RwIcon.vue'
+  import UiAlert from '@/components/ui/UiAlert.vue'
+  import UiButton from '@/components/ui/UiButton.vue'
+  import UiEmpty from '@/components/ui/UiEmpty.vue'
+  import UiModal from '@/components/ui/UiModal.vue'
   import { useSocket } from '@/hooks/useSocket'
-  const { getSocket } = useSocket()
-  const modelValue = defineModel<boolean>('modelValue', { required: true })
+
+  type Notice = {
+    tone: 'success' | 'error'
+    title: string
+    description?: string
+  }
+
+  const modelValue = defineModel<boolean>({ required: true })
   const props = defineProps<{
     course: Course | null
   }>()
-  const isPay = ref(false) //是否支付中
-  const timeExpire = ref(0) //支付剩余时间
 
-  // 始终注册 socket 监听，避免因 watch 时机问题导致事件丢失
+  const { getSocket } = useSocket()
+
+  const isPay = shallowRef(false)
+  const remainingSeconds = shallowRef(0)
+  const notice = shallowRef<Notice | null>(null)
+  let timer: ReturnType<typeof setInterval> | null = null
+
+  const imageSrc = (url: string) => uploadUrl + url
+  const formatTime = computed(() => {
+    const minutes = Math.floor(remainingSeconds.value / 60)
+    const seconds = remainingSeconds.value % 60
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+  })
+
   onMounted(() => {
     const socket = getSocket()
-    if (!socket) {
-      console.warn('[Pay] socket 未连接，无法监听支付结果')
-      return
-    }
+    if (!socket) return
     socket.on('paymentSuccess', () => {
-      console.log('🚀 ~ paymentSuccess')
-      // 只有弹框打开时才展示支付成功提示
       if (modelValue.value) {
-        ElMessage.success({
-          message: '支付成功',
-          duration: 10000,
-        })
-        close()
+        notice.value = {
+          tone: 'success',
+          title: '支付成功',
+          description: '课程已加入你的学习列表',
+        }
+        window.setTimeout(() => close(), 700)
       }
     })
   })
 
   onUnmounted(() => {
     getSocket()?.off('paymentSuccess')
+    stopTimer()
   })
 
-  //图片地址
-  const imageSrc = (url: string) => {
-    return uploadUrl + url
-  }
-
-  //倒计时结束说明超时了，提示用户重新支付
-  const tips = () => {
-    ElMessage.error('支付超时，请重新支付')
-    timeExpire.value = 0
-    isPay.value = false
-  }
-
-  //关闭弹框
-  const close = () => {
-    modelValue.value = false //关闭弹框
-    timeExpire.value = 0 //重置倒计时
-    isPay.value = false //重置支付状态
-  }
-
-  //点击确认支付
-  const onConfirm = async () => {
-    const body: CreatePayDto = {
-      subject: props.course?.name || '',
-      body: props.course?.description || '',
-      total_amount: props.course?.price || '',
-      courseId: props.course?.id || '',
+  const stopTimer = () => {
+    if (timer) {
+      clearInterval(timer)
+      timer = null
     }
-    const res = await createPay(body)
-    if (res.code === 200) {
-      isPay.value = true //设置支付中
-      window.open(res.data.payUrl, '_blank') //打开支付页面
-      timeExpire.value = res.data.timeExpire //设置倒计时
-    } else {
-      ElMessage.error(res.message) //提示错误
-      isPay.value = false //重置支付状态
+  }
+
+  const startTimer = (milliseconds: number) => {
+    stopTimer()
+    remainingSeconds.value = Math.ceil(milliseconds / 1000)
+    timer = setInterval(() => {
+      remainingSeconds.value -= 1
+      if (remainingSeconds.value <= 0) {
+        stopTimer()
+        remainingSeconds.value = 0
+        notice.value = {
+          tone: 'error',
+          title: '支付超时',
+          description: '订单已过期，请重新发起支付',
+        }
+        isPay.value = false
+      }
+    }, 1000)
+  }
+
+  const close = () => {
+    modelValue.value = false
+    isPay.value = false
+    remainingSeconds.value = 0
+    notice.value = null
+    stopTimer()
+  }
+
+  const onConfirm = async () => {
+    if (!props.course) return
+    const body: CreatePayDto = {
+      subject: props.course.name,
+      body: props.course.description,
+      total_amount: props.course.price,
+      courseId: props.course.id,
+    }
+
+    try {
+      const response = await createPay(body)
+      if (response.code === 200) {
+        isPay.value = true
+        window.open(response.data.payUrl, '_blank')
+        startTimer(response.data.timeExpire)
+      } else {
+        notice.value = {
+          tone: 'error',
+          title: '支付创建失败',
+          description: response.message,
+        }
+        isPay.value = false
+      }
+    } catch {
+      notice.value = {
+        tone: 'error',
+        title: '支付创建失败',
+        description: '网络异常，请稍后重试',
+      }
+      isPay.value = false
     }
   }
 </script>
 
 <style scoped>
-  .pay-fade-enter-active,
-  .pay-fade-leave-active {
-    transition: opacity 0.2s ease;
+  .pay-notice {
+    margin-bottom: 16px;
   }
 
-  .pay-fade-enter-from,
-  .pay-fade-leave-to {
-    opacity: 0;
+  .pay-course {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    border: 1px solid var(--rw-border);
+    border-radius: var(--rw-radius-md);
+    background: var(--rw-paper);
+  }
+
+  .pay-course img {
+    width: 72px;
+    height: 72px;
+    border-radius: var(--rw-radius-md);
+    object-fit: cover;
+  }
+
+  .pay-course-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .pay-course-info strong {
+    color: var(--rw-ink);
+    font-family: var(--font-read-sans);
+    font-size: 14px;
+  }
+
+  .pay-course-info span {
+    color: var(--rw-muted);
+    font-family: var(--font-read-sans);
+    font-size: 12px;
+  }
+
+  .pay-amount {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--rw-border);
+    border-radius: var(--rw-radius-md);
+    background: var(--rw-green-light);
+    color: var(--rw-green);
+    font-family: var(--font-read-sans);
+    font-size: 14px;
+  }
+
+  .pay-amount strong {
+    font-size: 22px;
+  }
+
+  .pay-countdown {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    color: var(--rw-warning);
+    font-family: var(--font-read-sans);
+    font-size: 13px;
+  }
+
+  .pay-countdown strong {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pay-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 22px;
   }
 </style>
